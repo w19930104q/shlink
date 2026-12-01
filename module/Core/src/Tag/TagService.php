@@ -13,6 +13,7 @@ use Shlinkio\Shlink\Core\Exception\TagConflictException;
 use Shlinkio\Shlink\Core\Exception\TagNotFoundException;
 use Shlinkio\Shlink\Core\Model\Renaming;
 use Shlinkio\Shlink\Core\Tag\Entity\Tag;
+use Shlinkio\Shlink\Core\Tag\Entity\TagRename;
 use Shlinkio\Shlink\Core\Tag\Model\TagsParams;
 use Shlinkio\Shlink\Core\Tag\Paginator\Adapter\TagsInfoPaginatorAdapter;
 use Shlinkio\Shlink\Core\Tag\Paginator\Adapter\TagsPaginatorAdapter;
@@ -79,7 +80,10 @@ readonly class TagService implements TagServiceInterface
             throw TagConflictException::forExistingTag($renaming);
         }
 
+        $oldName = $tag->__toString();
         $tag->rename($renaming->newName);
+
+        $this->em->persist(TagRename::forRename($oldName, $renaming->newName));
         $this->em->flush();
 
         return $tag;

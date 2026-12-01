@@ -10,6 +10,7 @@ use Happyr\DoctrineSpecification\Repository\EntitySpecificationRepository;
 use Happyr\DoctrineSpecification\Spec;
 use Override;
 use Shlinkio\Shlink\Core\Tag\Entity\Tag;
+use Shlinkio\Shlink\Core\Tag\Entity\TagRename;
 use Shlinkio\Shlink\Core\Tag\Model\OrderableField;
 use Shlinkio\Shlink\Core\Tag\Model\TagInfo;
 use Shlinkio\Shlink\Core\Tag\Model\TagsListFiltering;
@@ -19,6 +20,9 @@ use Shlinkio\Shlink\Rest\ApiKey\Spec\WithApiKeySpecsEnsuringJoin;
 use Shlinkio\Shlink\Rest\Entity\ApiKey;
 
 use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
 use function array_walk;
 use function Shlinkio\Shlink\Core\camelCaseToSnakeCase;
 
@@ -77,7 +81,12 @@ class TagRepository extends EntitySpecificationRepository implements TagReposito
 
         $searchTerm = $filtering?->searchTerm;
         if ($searchTerm !== null) {
-            $tagsSubQb->andWhere($tagsSubQb->expr()->like('t.name', $conn->quote('%' . $searchTerm . '%')));
+            $searchTerms = $this->resolveSearchTerm($searchTerm);
+            $orConditions = [];
+            foreach ($searchTerms as $i => $term) {
+                $orConditions[] = $tagsSubQb->expr()->like('t.name', $conn->quote('%' . $term . '%'));
+            }
+            $tagsSubQb->andWhere($tagsSubQb->expr()->or(...$orConditions));
         }
 
         $buildVisitsSubQb = static function (bool $excludeBots, string $aggregateAlias) use ($conn) {
@@ -151,5 +160,51 @@ class TagRepository extends EntitySpecificationRepository implements TagReposito
         ));
 
         return $result > 0;
+    }
+
+    /**
+     * Resolves a search term through rename chains, so that searching for an old tag name
+     * also matches the current tag name.
+     *
+     * @return string[]
+     */
+    private function resolveSearchTerm(string $searchTerm): array
+    {
+        /** @var TagRenameRepository $renameRepo */
+        $renameRepo = $this->getEntityManager()->getRepository(TagRename::class);
+
+        // Find all renames where old_name matches the search term pattern
+        $qb = $this->getEntityManager()->createQueryBuilder();
+        $qb->select('tr.oldName', 'tr.newName')
+            ->from(TagRename::class, 'tr')
+            ->where($qb->expr()->like('tr.oldName', ':search'))
+            ->setParameter('search', '%' . $searchTerm . '%');
+
+        /** @var array{oldName: string, newName: string}[] $results */
+        $results = $qb->getQuery()->getResult();
+
+        if (empty($results)) {
+            return [$searchTerm];
+        }
+
+        // Follow rename chains
+        $allMappings = [];
+        foreach ($results as $row) {
+            $allMappings[$row['oldName']] = $row['newName'];
+        }
+
+        // Resolve chains
+        $resolvedNewNames = [];
+        foreach ($results as $row) {
+            $current = $row['newName'];
+            $maxDepth = 10;
+            while (isset($allMappings[$current]) && $maxDepth > 0) {
+                $current = $allMappings[$current];
+                $maxDepth--;
+            }
+            $resolvedNewNames[] = $current;
+        }
+
+        return array_values(array_unique(array_merge([$searchTerm], $resolvedNewNames)));
     }
 }

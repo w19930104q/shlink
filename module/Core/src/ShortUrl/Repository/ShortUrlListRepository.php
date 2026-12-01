@@ -17,6 +17,8 @@ use Shlinkio\Shlink\Core\ShortUrl\Model\ShortUrlWithDeps;
 use Shlinkio\Shlink\Core\ShortUrl\Model\TagsMode;
 use Shlinkio\Shlink\Core\ShortUrl\Persistence\ShortUrlsCountFiltering;
 use Shlinkio\Shlink\Core\ShortUrl\Persistence\ShortUrlsListFiltering;
+use Shlinkio\Shlink\Core\Tag\Entity\TagRename;
+use Shlinkio\Shlink\Core\Tag\Repository\TagRenameRepository;
 use Shlinkio\Shlink\Core\Visit\Entity\ShortUrlVisitsCount;
 
 use function Shlinkio\Shlink\Core\ArrayUtils\map;
@@ -111,9 +113,9 @@ class ShortUrlListRepository extends EntitySpecificationRepository implements Sh
         }
 
         $searchTerm = $filtering->searchTerm;
-        $tags = $filtering->tags;
+        $tags = $this->resolveTagNames($filtering->tags);
         $tagsMode = $filtering->tagsMode;
-        $excludeTags = $filtering->excludeTags;
+        $excludeTags = $this->resolveTagNames($filtering->excludeTags);
         $excludeTagsMode = $filtering->excludeTagsMode;
 
         if (!empty($searchTerm)) {
@@ -229,5 +231,37 @@ class ShortUrlListRepository extends EntitySpecificationRepository implements Sh
             );
             $boundParamsQb->setParameter('tag' . $index . $shortUrlsAlias, $tag);
         }
+    }
+
+    /**
+     * Resolves old tag names to their current names by following rename chains.
+     *
+     * @param string[] $tagNames
+     * @return string[]
+     */
+    private function resolveTagNames(array $tagNames): array
+    {
+        if (empty($tagNames)) {
+            return [];
+        }
+
+        /** @var TagRenameRepository $renameRepo */
+        $renameRepo = $this->getEntityManager()->getRepository(TagRename::class);
+        $allMappings = $renameRepo->resolveOldTagNames($tagNames);
+
+        if (empty($allMappings)) {
+            return $tagNames;
+        }
+
+        $resolved = [];
+        foreach ($tagNames as $name) {
+            $current = $name;
+            while (isset($allMappings[$current])) {
+                $current = $allMappings[$current];
+            }
+            $resolved[] = $current;
+        }
+
+        return $resolved;
     }
 }

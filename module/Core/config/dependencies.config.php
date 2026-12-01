@@ -80,6 +80,7 @@ return [
 
             Tag\TagService::class => ConfigAbstractFactory::class,
             Tag\Repository\TagRepository::class => [EntityRepositoryFactory::class, Tag\Entity\Tag::class],
+            Tag\Repository\TagRenameRepository::class => [EntityRepositoryFactory::class, Tag\Entity\TagRename::class],
 
             Domain\DomainService::class => ConfigAbstractFactory::class,
             Domain\Repository\DomainRepository::class => [EntityRepositoryFactory::class, Domain\Entity\Domain::class],
