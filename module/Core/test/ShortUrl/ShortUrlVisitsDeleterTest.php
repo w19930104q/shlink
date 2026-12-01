@@ -46,7 +46,7 @@ class ShortUrlVisitsDeleterTest extends TestCase
         $this->repository
             ->expects($this->once())
             ->method('deleteShortUrlVisits')
-            ->with($shortUrl)
+            ->with($shortUrl, null)
             ->willReturn(
                 $visitsCount,
             );

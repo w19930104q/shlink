@@ -13,6 +13,8 @@ use Shlinkio\Shlink\Core\ShortUrl\ShortUrlVisitsDeleterInterface;
 use Shlinkio\Shlink\Rest\Action\AbstractRestAction;
 use Shlinkio\Shlink\Rest\Middleware\AuthenticationMiddleware;
 
+use function Shlinkio\Shlink\Core\parseDateRangeFromQuery;
+
 class DeleteShortUrlVisitsAction extends AbstractRestAction
 {
     protected const string ROUTE_PATH = '/short-urls/{shortCode}/visits';
@@ -25,8 +27,15 @@ class DeleteShortUrlVisitsAction extends AbstractRestAction
     {
         $identifier = ShortUrlIdentifier::fromApiRequest($request);
         $apiKey = AuthenticationMiddleware::apiKeyFromRequest($request);
+        $query = $request->getQueryParams();
+        $dateRange = parseDateRangeFromQuery($query, 'since', 'until');
 
-        $result = $this->deleter->deleteShortUrlVisits($identifier, $apiKey);
+        $hasDateFilter = !empty($query['since'] ?? null) || !empty($query['until'] ?? null);
+        $result = $this->deleter->deleteShortUrlVisits(
+            identifier: $identifier,
+            apiKey: $apiKey,
+            dateRange: $hasDateFilter ? $dateRange : null,
+        );
 
         return new JsonResponse($result->toArray('deletedVisits'));
     }
