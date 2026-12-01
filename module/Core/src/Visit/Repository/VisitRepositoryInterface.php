@@ -56,4 +56,12 @@ interface VisitRepositoryInterface extends ObjectRepository, EntitySpecification
     public function countNonOrphanVisits(WithDomainVisitsCountFiltering $filtering): int;
 
     public function findMostRecentOrphanVisit(): Visit|null;
+
+    public function hasRecentVisitWithFingerprint(
+        string|null $shortUrlId,
+        string|null $remoteAddr,
+        string $userAgent,
+        string $visitedUrl,
+        int $windowSeconds,
+    ): bool;
 }

@@ -75,6 +75,7 @@ enum EnvVars: string
     case DISABLE_REFERRER_TRACKING = 'DISABLE_REFERRER_TRACKING';
     case DISABLE_UA_TRACKING = 'DISABLE_UA_TRACKING';
     case DISABLE_TRACKING_FROM = 'DISABLE_TRACKING_FROM';
+    case VISIT_DEDUP_WINDOW = 'VISIT_DEDUP_WINDOW';
     case DEFAULT_SHORT_CODES_LENGTH = 'DEFAULT_SHORT_CODES_LENGTH';
     case IS_HTTPS_ENABLED = 'IS_HTTPS_ENABLED';
     case DEFAULT_DOMAIN = 'DEFAULT_DOMAIN';
@@ -153,6 +154,7 @@ enum EnvVars: string
             self::DISABLE_REFERRER_TRACKING,
             self::DISABLE_UA_TRACKING,
                 => false,
+            self::VISIT_DEDUP_WINDOW => 60,
             self::CORS_ALLOW_ORIGIN => '*',
             self::CORS_ALLOW_CREDENTIALS => false,
             self::CORS_MAX_AGE => 3600,

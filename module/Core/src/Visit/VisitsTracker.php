@@ -12,6 +12,7 @@ use Shlinkio\Shlink\Core\EventDispatcher\Event\UrlVisited;
 use Shlinkio\Shlink\Core\ShortUrl\Entity\ShortUrl;
 use Shlinkio\Shlink\Core\Visit\Entity\Visit;
 use Shlinkio\Shlink\Core\Visit\Model\Visitor;
+use Shlinkio\Shlink\Core\Visit\Repository\VisitRepositoryInterface;
 
 readonly class VisitsTracker implements VisitsTrackerInterface
 {
@@ -19,6 +20,7 @@ readonly class VisitsTracker implements VisitsTrackerInterface
         private ORM\EntityManagerInterface $em,
         private EventDispatcherInterface $eventDispatcher,
         private TrackingOptions $options,
+        private VisitRepositoryInterface $visitRepo,
     ) {}
 
     #[Override]
@@ -27,6 +29,7 @@ readonly class VisitsTracker implements VisitsTrackerInterface
         return $this->trackVisit(
             fn (Visitor $v) => Visit::forValidShortUrl($shortUrl, $v, $this->options->anonymizeRemoteAddr),
             $visitor,
+            $shortUrl,
         );
     }
 
@@ -69,9 +72,14 @@ readonly class VisitsTracker implements VisitsTrackerInterface
     /**
      * @param callable(Visitor $visitor): Visit $createVisit
      */
-    private function trackVisit(callable $createVisit, Visitor $visitor): Visit|null
+    private function trackVisit(callable $createVisit, Visitor $visitor, ShortUrl|null $shortUrl = null): Visit|null
     {
         if ($this->options->disableTracking) {
+            return null;
+        }
+
+        // Check for duplicate visit within dedup window (gateway timeout retry)
+        if ($this->options->visitDedupWindow > 0 && $this->isDuplicateVisit($visitor, $shortUrl)) {
             return null;
         }
 
@@ -83,5 +91,16 @@ readonly class VisitsTracker implements VisitsTrackerInterface
         $this->eventDispatcher->dispatch(new UrlVisited($visit->getId(), $visitor->remoteAddress));
 
         return $visit;
+    }
+
+    private function isDuplicateVisit(Visitor $visitor, ShortUrl|null $shortUrl = null): bool
+    {
+        return $this->visitRepo->hasRecentVisitWithFingerprint(
+            shortUrlId: $shortUrl?->getId(),
+            remoteAddr: $visitor->remoteAddress,
+            userAgent: $visitor->userAgent,
+            visitedUrl: $visitor->visitedUrl,
+            windowSeconds: $this->options->visitDedupWindow,
+        );
     }
 }

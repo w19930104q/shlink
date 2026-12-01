@@ -98,6 +98,10 @@ return [
                 EntityRepositoryFactory::class,
                 Visit\Entity\Visit::class,
             ],
+            Visit\Repository\VisitRepositoryInterface::class => [
+                EntityRepositoryFactory::class,
+                Visit\Entity\Visit::class,
+            ],
             Visit\Listener\ShortUrlVisitsCountTracker::class => InvokableFactory::class,
             Visit\Listener\OrphanVisitsCountTracker::class => InvokableFactory::class,
 
@@ -158,6 +162,7 @@ return [
             'em',
             EventDispatcherInterface::class,
             Config\Options\TrackingOptions::class,
+            Visit\Repository\VisitRepositoryInterface::class,
         ],
         Visit\RequestTracker::class => [Visit\VisitsTracker::class, Config\Options\TrackingOptions::class],
         Visit\VisitsDeleter::class => [Visit\Repository\VisitDeleterRepository::class],

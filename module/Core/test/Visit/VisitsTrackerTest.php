@@ -17,11 +17,13 @@ use Shlinkio\Shlink\Core\ShortUrl\Entity\ShortUrl;
 use Shlinkio\Shlink\Core\Visit\Entity\Visit;
 use Shlinkio\Shlink\Core\Visit\Model\Visitor;
 use Shlinkio\Shlink\Core\Visit\VisitsTracker;
+use Shlinkio\Shlink\Core\Visit\Repository\VisitRepositoryInterface;
 
 class VisitsTrackerTest extends TestCase
 {
     private MockObject&EntityManager $em;
     private MockObject&EventDispatcherInterface $eventDispatcher;
+    private MockObject&VisitRepositoryInterface $visitRepo;
 
     #[Override]
     protected function setUp(): void
@@ -30,6 +32,8 @@ class VisitsTrackerTest extends TestCase
         $this->em->method('wrapInTransaction')->willReturnCallback(static fn (callable $callback) => $callback());
 
         $this->eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $this->visitRepo = $this->createMock(VisitRepositoryInterface::class);
+        $this->visitRepo->method('hasRecentVisitWithFingerprint')->willReturn(false);
     }
 
     #[Test, DataProvider('provideTrackingMethodNames')]
@@ -87,6 +91,31 @@ class VisitsTrackerTest extends TestCase
 
     private function visitsTracker(TrackingOptions|null $options = null): VisitsTracker
     {
-        return new VisitsTracker($this->em, $this->eventDispatcher, $options ?? new TrackingOptions());
+        return new VisitsTracker($this->em, $this->eventDispatcher, $options ?? new TrackingOptions(), $this->visitRepo);
+    }
+
+    #[Test]
+    public function trackIsSkippedWhenDuplicateVisitFound(): void
+    {
+        $this->visitRepo->method('hasRecentVisitWithFingerprint')->willReturn(true);
+        $this->em->expects($this->never())->method('persist');
+        $this->eventDispatcher->expects($this->never())->method('dispatch');
+
+        $result = $this->visitsTracker()->track(ShortUrl::createFake(), Visitor::empty());
+
+        self::assertNull($result);
+    }
+
+    #[Test]
+    public function duplicateCheckIsSkippedWhenDedupWindowIsZero(): void
+    {
+        $this->visitRepo->expects($this->never())->method('hasRecentVisitWithFingerprint');
+        $this->em->expects($this->once())->method('persist');
+        $this->eventDispatcher->expects($this->once())->method('dispatch');
+
+        $options = new TrackingOptions(visitDedupWindow: 0);
+        $result = $this->visitsTracker($options)->track(ShortUrl::createFake(), Visitor::empty());
+
+        self::assertInstanceOf(Visit::class, $result);
     }
 }

@@ -327,4 +327,49 @@ class VisitRepository extends EntitySpecificationRepository implements VisitRepo
 
         return $query->getOneOrNullResult();
     }
+
+    #[Override]
+    public function hasRecentVisitWithFingerprint(
+        string|null $shortUrlId,
+        string|null $remoteAddr,
+        string $userAgent,
+        string $visitedUrl,
+        int $windowSeconds,
+    ): bool {
+        $conn = $this->getEntityManager()->getConnection();
+        $cutoff = (new \Cake\Chronos\Chronos())->subSeconds($windowSeconds)->toDateTimeString();
+
+        $qb = $conn->createQueryBuilder();
+        $qb
+            ->select('1')
+            ->from('visits')
+            ->where($qb->expr()->gte('date', $conn->quote($cutoff)))
+            ->setMaxResults(1);
+
+        if ($shortUrlId === null) {
+            $qb->andWhere($qb->expr()->isNull('short_url_id'));
+        } else {
+            $qb->andWhere($qb->expr()->eq('short_url_id', $conn->quote($shortUrlId)));
+        }
+
+        if ($remoteAddr === null) {
+            $qb->andWhere($qb->expr()->isNull('remote_addr'));
+        } else {
+            $qb->andWhere($qb->expr()->eq('remote_addr', $conn->quote($remoteAddr)));
+        }
+
+        // Match on first 128 chars of user agent to handle minor variations
+        $uaPrefix = \substr($userAgent, 0, 128);
+        if ($uaPrefix !== '') {
+            $qb->andWhere($qb->expr()->like('user_agent', $conn->quote($uaPrefix . '%')));
+        } else {
+            $qb->andWhere($qb->expr()->eq('user_agent', $conn->quote('')));
+        }
+
+        if ($visitedUrl !== '') {
+            $qb->andWhere($qb->expr()->eq('visited_url', $conn->quote($visitedUrl)));
+        }
+
+        return (bool) $qb->executeQuery()->fetchOne();
+    }
 }

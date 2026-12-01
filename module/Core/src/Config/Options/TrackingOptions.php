@@ -33,6 +33,10 @@ final readonly class TrackingOptions
         public bool $disableUaTracking = false,
         // A list of IP addresses, patterns or CIDR blocks from which tracking is disabled by default
         public array $disableTrackingFrom = [],
+        // Number of seconds within which a visit from the same visitor to the same short URL
+        // is considered a duplicate retry and will not be tracked again.
+        // Set to 0 to disable deduplication. Default 60s covers typical gateway timeout + browser retry.
+        public int $visitDedupWindow = 60,
     ) {}
 
     public static function fromEnv(): self
@@ -46,6 +50,7 @@ final readonly class TrackingOptions
             disableReferrerTracking: (bool) EnvVars::DISABLE_REFERRER_TRACKING->loadFromEnv(),
             disableUaTracking: (bool) EnvVars::DISABLE_UA_TRACKING->loadFromEnv(),
             disableTrackingFrom: splitByComma(EnvVars::DISABLE_TRACKING_FROM->loadFromEnv()),
+            visitDedupWindow: (int) (EnvVars::VISIT_DEDUP_WINDOW->loadFromEnv() ?: 60),
         );
     }
 
