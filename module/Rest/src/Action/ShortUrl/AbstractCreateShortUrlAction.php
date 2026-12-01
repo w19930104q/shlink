@@ -9,6 +9,7 @@ use Laminas\Diactoros\Response\JsonResponse;
 use Override;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Shlinkio\Shlink\Core\Exception\NonUniqueSlugException;
 use Shlinkio\Shlink\Core\Exception\ValidationException;
 use Shlinkio\Shlink\Core\ShortUrl\Model\ShortUrlCreation;
 use Shlinkio\Shlink\Core\ShortUrl\Transformer\ShortUrlDataTransformerInterface;
@@ -27,9 +28,19 @@ abstract class AbstractCreateShortUrlAction extends AbstractRestAction
     public function handle(Request $request): Response
     {
         $shortUrlMeta = $this->buildShortUrlData($request);
-        $result = $this->urlShortener->shorten($shortUrlMeta);
 
-        return new JsonResponse($this->transformer->transform($result->shortUrl));
+        try {
+            $result = $this->urlShortener->shorten($shortUrlMeta);
+            return new JsonResponse($this->transformer->transform($result->shortUrl));
+        } catch (NonUniqueSlugException $e) {
+            return new JsonResponse([
+                'type' => $e->getType(),
+                'title' => $e->getTitle(),
+                'status' => $e->getStatus(),
+                'detail' => $e->getDetail(),
+                ...$e->getAdditionalData(),
+            ], $e->getStatus());
+        }
     }
 
     protected function mapShortUrlCreation(array $payload): ShortUrlCreation
